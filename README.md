@@ -237,7 +237,7 @@ The log cleaner (`LogCleaner`, `log.cleaner.threads`, 1 by default) splits each 
 
 ```
  offset ─────────────────────────────────────────────────────────────────────────────►
- ┌───────────── clean ─────────────┬──────── dirty, cleanable ────────┬─ uncleanable ─┐
+ ┌───────────── clean ─────────────┬──────── dirty, cleanable ────────┬─ uncleanable ──┐
  │ already compacted: at most one  │ written since the last cleaning  │ active segment,│
  │ record per key                  │ (duplicates likely)              │ records newer  │
  │                                 │                                  │ than min.      │

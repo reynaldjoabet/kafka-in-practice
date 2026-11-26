@@ -270,28 +270,43 @@ kubectl label namespace my-app kafka-access=true
 How a client finds the brokers:
 
 ```
- namespace my-app (labelled kafka-access=true)          namespace kafka
- ┌──────────────────────┐
- │ application pod      │  1. bootstrap.servers=kafka.kafka.svc:9092
- │                      │ ─────────────────────────────► Service/kafka (ClusterIP 10.x.x.x:9092)
- │                      │                                      │ kube-proxy picks ANY ready broker
- │                      │                                      ▼
- │                      │                              ┌─────────────────┐
- │                      │  2. Metadata response ◄──────│ kafka-broker-1  │ (any broker can answer)
- │                      │     "orders-0 → broker 101 at kafka-broker-0.kafka-broker-headless…:9092
- │                      │      orders-1 → broker 102 at kafka-broker-1.kafka-broker-headless…:9092
- │                      │      orders-2 → broker 103 at kafka-broker-2.kafka-broker-headless…:9092"
- │                      │
- │                      │  3. DNS: kafka-broker-0.kafka-broker-headless.kafka.svc.cluster.local
- │                      │     → Service/kafka-broker-headless (clusterIP: None) → that ONE pod's IP
- │                      │
- │                      │  4. Produce/Fetch go straight to the partition leader's pod IP
- │                      │ ───────────────────────────────────────────────► kafka-broker-0 (leads orders-0)
- │                      │ ───────────────────────────────────────────────► kafka-broker-1 (leads orders-1)
- │                      │ ───────────────────────────────────────────────► kafka-broker-2 (leads orders-2)
- └──────────────────────┘
-   every connection is SASL_SSL on port 9092, allowed by the NetworkPolicy
-   because the namespace carries kafka-access=true
+ namespace my-app (labelled kafka-access=true)
+
+ ┌─────────────────────────────────────┐
+ │ application pod in namespace my-app │
+ └───┬─────────────────────────────────┘
+     │  1. connect to bootstrap.servers=kafka.kafka.svc:9092
+     ▼
+ ┌──────────────────────────────────────────────────────────┐
+ │ Service/kafka (ClusterIP), namespace kafka               │
+ │ kube-proxy sends each new connection to ANY ready broker │
+ └───┬──────────────────────────────────────────────────────┘
+     ▼
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │ kafka-broker-1 (any broker can answer a Metadata request)                │
+ │                                                                          │
+ │ 2. Metadata response: each partition's leader and its ADVERTISED address │
+ │    orders-0 → broker 101 at kafka-broker-0.kafka-broker-headless…:9092   │
+ │    orders-1 → broker 102 at kafka-broker-1.kafka-broker-headless…:9092   │
+ │    orders-2 → broker 103 at kafka-broker-2.kafka-broker-headless…:9092   │
+ └───┬──────────────────────────────────────────────────────────────────────┘
+     │  3. the client resolves each advertised name
+     ▼
+ ┌──────────────────────────────────────────────────────────────┐
+ │ Service/kafka-broker-headless (clusterIP: None)              │
+ │ kafka-broker-0.kafka-broker-headless.kafka.svc.cluster.local │
+ │ → that ONE pod's IP, no load balancing                       │
+ └───┬──────────────────────────────────────────────────────────┘
+     │  4. Produce/Fetch go straight to each partition's leader
+     └────┬────────────────────┬────────────────────┐
+          ▼                    ▼                    ▼
+ ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
+ │ kafka-broker-0 │   │ kafka-broker-1 │   │ kafka-broker-2 │
+ │ leads orders-0 │   │ leads orders-1 │   │ leads orders-2 │
+ └────────────────┘   └────────────────┘   └────────────────┘
+
+ Every connection is SASL_SSL on port 9092. The NetworkPolicy allows it because
+ the application's namespace carries the label kafka-access=true.
 ```
 
 - `Service/kafka` (ClusterIP) is used **only for bootstrap**. Any broker can answer a `Metadata` request, so load balancing is fine there.
