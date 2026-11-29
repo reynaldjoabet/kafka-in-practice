@@ -2,7 +2,7 @@
 
 How three controllers agree on the cluster's metadata with Raft, how brokers follow along and catch up, and what happens in every failure you are likely to meet.
 
-Companion documents: [README.md](README.md) (sections 13–16 give the short version) and [tiered-storage-and-security.md](tiered-storage-and-security.md).
+Companion documents: [README.md](README.md) (sections 13–16 give the short version), [tiered-storage.md](tiered-storage.md) and [security.md](security.md).
 
 ## Contents
 
@@ -680,7 +680,7 @@ broker-103 was down for a week. Since then the controllers have snapshotted many
 1. broker-103 registers and is fenced.
 2. Its first Fetch asks for an offset the leader no longer has. The leader returns the id of its latest snapshot, and broker-103 downloads it with `FetchSnapshot` (section 7), then fetches the records after it.
 3. Instead of applying a week of deltas, it loads one complete image. Topics that were deleted in the meantime are simply absent from the image, and broker-103 deletes their logs locally (marked as stray, `-stray` directories, then removed).
-4. Data catch-up happens per partition as a follower, possibly from remote storage for tiered topics (tiered-storage-and-security.md, section 7).
+4. Data catch-up happens per partition as a follower, possibly from remote storage for tiered topics ([tiered-storage.md](tiered-storage.md), section 7).
 
 A brand-new broker (formatted with the cluster id and `--no-initial-controllers`) follows the same path. It hosts no partitions until you reassign some to it: adding a broker never moves data by itself.
 

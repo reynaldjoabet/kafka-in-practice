@@ -2,7 +2,7 @@
 
 How records move from a producer, through replicated partition logs, to consumer groups, and how the KRaft controller quorum keeps the whole cluster agreeing on who leads what.
 
-Companion documents: [tiered-storage-and-security.md](tiered-storage-and-security.md) and [kraft.md](kraft.md) (KRaft in depth, with failure scenarios).
+Companion documents: [kraft.md](kraft.md) (KRaft in depth, with failure scenarios), [tiered-storage.md](tiered-storage.md) and [security.md](security.md).
 
 ## Contents
 
@@ -266,7 +266,7 @@ Rules worth knowing:
 - **Idempotence:** the last batch of each producer id is always kept, even if all its records are obsolete, so sequence numbers keep working.
 - Compaction is not instantaneous and not a uniqueness guarantee: until the cleaner runs, readers see every version. It guarantees *at least* the last value per key, not *only* the last value.
 
-**Tiered storage** (KIP-405) adds a third dimension: closed segments can be copied to object storage like S3, so the broker keeps only a hot tail on local disk while consumers can still read the full history. See the companion README.
+**Tiered storage** (KIP-405) adds a third dimension: closed segments can be copied to object storage like S3, so the broker keeps only a hot tail on local disk while consumers can still read the full history. See [tiered-storage.md](tiered-storage.md).
 
 ## 3. Replication and the ISR
 
