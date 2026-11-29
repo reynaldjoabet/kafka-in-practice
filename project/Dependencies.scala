@@ -5,7 +5,7 @@ object Dependencies {
   private object Versions {
 
     val kafka           = "4.4.0"
-    val fs2Kafka        = "4.2.0"
+    val fs2Kafka        = "4.2.1"
     val jackson         = "3.3.0"
     val log4cats        = "2.8.0"
     val logback         = "1.6.8"
