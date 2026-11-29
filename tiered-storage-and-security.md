@@ -686,6 +686,80 @@ bin/kafka-storage.sh format -t <cluster-id> -c server.properties \
 
 Use SCRAM over TLS (`SASL_SSL`) so the exchange cannot be observed and replayed offline against weak passwords.
 
+### OAuth 2.0 and Kafka: same token, different protocol
+
+- **Kafka's protocol is a layer 7 protocol too.** Clients and brokers speak Kafka's own binary request/response protocol over TCP (with TLS underneath on `SSL` and `SASL_SSL` listeners). Both live at the application layer.
+- **OAuth 2.0 does work with Kafka.** What does not carry over is *how* a token is presented. OAuth 2.0 (RFC 6749) and bearer tokens (RFC 6750) are defined on **HTTP**: the token travels in an `Authorization: Bearer …` header. Kafka connections have no HTTP headers, so Kafka presents the same token through **SASL/OAUTHBEARER** (RFC 7628), inside its own authentication messages.
+
+```
+ An HTTP API (where OAuth usually lives)   Kafka
+ ┌────────────────────────────────────┐   ┌────────────────────────────────────┐
+ │ Layer 7: HTTP                      │   │ Layer 7: Kafka binary protocol     │
+ │   GET /orders                      │   │   SaslHandshake(OAUTHBEARER)       │
+ │   Authorization: Bearer <token>    │   │   SaslAuthenticate(Bearer <token>) │
+ │   (token on EVERY request)         │   │   (token ONCE per connection)      │
+ ├────────────────────────────────────┤   │   then Produce, Fetch, ...         │
+ │ TLS                                │   ├────────────────────────────────────┤
+ ├────────────────────────────────────┤   │ TLS (listener SASL_SSL)            │
+ │ TCP                                │   ├────────────────────────────────────┤
+ └────────────────────────────────────┘   │ TCP                                │
+                                          └────────────────────────────────────┘
+```
+
+The whole exchange. Only the token request and the key download are HTTP; the token itself reaches the broker inside Kafka's protocol:
+
+```
+      client                    identity provider                 broker
+         │                              │                            │
+         │ 1. HTTPS: token request      │                            │
+         │─────────────────────────────►│                            │
+         │    access token (a JWT)      │                            │
+         │◄─────────────────────────────│                            │
+         │                              │                            │
+         │ 2. Kafka: SaslHandshake(OAUTHBEARER)                      │
+         │──────────────────────────────────────────────────────────►│
+         │ 3. Kafka: SaslAuthenticate(n,,auth=Bearer <JWT>)          │
+         │──────────────────────────────────────────────────────────►│
+         │                              │ 4. HTTPS: JWKS keys        │
+         │                              │◄───────────────────────────│
+         │                              │    keys, cached 1 h        │
+         │                              │───────────────────────────►│
+         │ 5. OK, principal User:<sub>, SessionLifetimeMs            │
+         │◄──────────────────────────────────────────────────────────│
+         │ 6. Produce, Fetch, ... (no token)                         │
+         │──────────────────────────────────────────────────────────►│
+         │                              │                            │
+         │ 7. before the session ends: SaslAuthenticate              │
+         │──────────────────────────────────────────────────────────►│
+```
+
+1. The client gets an access token from the identity provider over HTTPS, usually with the client credentials grant (`sasl.oauthbearer.token.endpoint.url`; the retrievers are listed below).
+2. On a new connection it sends `SaslHandshake` naming the mechanism `OAUTHBEARER`.
+3. It sends `SaslAuthenticate`. The bytes are the RFC 7628 initial response, `n,,` + `\x01auth=Bearer <JWT>\x01\x01` (`OAuthBearerClientInitialResponse`).
+4. The broker checks the JWT's signature against the identity provider's public keys (the JWKS endpoint, fetched over HTTPS and cached; refreshed every `sasl.oauthbearer.jwks.endpoint.refresh.ms`, 1 h), and its `exp`, `iss` and `aud` claims.
+5. The connection is now authenticated as `User:<sub>` (the claim is `sasl.oauthbearer.sub.claim.name`, default `sub`). The response carries `SessionLifetimeMs`: how long this authentication is valid.
+6. Every later request on this connection runs as that principal **without the token**.
+7. Before the session lifetime ends, the client authenticates again on the same connection (KIP-368). A client that does not is disconnected.
+
+What follows from authenticating per **connection** instead of per **request**:
+
+| Topic | HTTP API with bearer tokens | Kafka with OAUTHBEARER |
+|---|---|---|
+| When the token is checked | On every request | Once per connection, then again at each re-authentication |
+| Token expiry | The next request fails | The broker ends the session at the token's `exp`. The client must re-authenticate on the connection before then, or it is disconnected. |
+| Token revoked before it expires | Takes effect at the next request (if the API checks revocation) | Keeps working until the session ends. Set `connections.max.reauth.ms` to force re-authentication sooner than `exp`. |
+| Client refresh | The client attaches whatever token it holds | The client fetches a new token at about 80% of the old one's lifetime (`sasl.login.refresh.window.factor`, 0.8) and uses it for re-authentication |
+| Authorization | Often scopes in the token (`orders:write`) | Kafka ACLs on `User:<sub>`. The standard authorizer does not use the token's scopes. |
+| Where the token is sent | HTTPS | Inside Kafka's protocol, so only ever on a `SASL_SSL` listener: a bearer token is as good as a password |
+
+Practical consequences:
+
+- **Use `SASL_SSL`, never `SASL_PLAINTEXT`,** for OAUTHBEARER. Anyone who sees the token can use it until it expires.
+- **Keep tokens short-lived** (minutes to an hour) and, if you need faster revocation, set `connections.max.reauth.ms` per listener and mechanism, for example `listener.name.external.oauthbearer.connections.max.reauth.ms=600000`.
+- **Map identities to ACLs, not scopes.** Grant ACLs to the principal from the `sub` claim, or change which claim is used with `sasl.oauthbearer.sub.claim.name`. Using scopes for authorization needs a custom principal builder or authorizer.
+- **Both HTTP calls are outbound HTTPS from Kafka hosts**: clients to the token endpoint, brokers to the JWKS endpoint. Both URLs must be listed in the JVM system property `org.apache.kafka.sasl.oauthbearer.allowed.urls`, and firewalls must allow them. If the JWKS endpoint is unreachable, brokers keep using cached keys but cannot validate tokens signed with a new key.
+- **Applications that can only speak HTTP** (browsers, some serverless platforms) cannot open Kafka connections at all. They go through an HTTP gateway such as a Kafka REST proxy or HTTP bridge, which validates the bearer token like any HTTP API and talks to Kafka with its own credentials.
+
 ### SASL/OAUTHBEARER in detail
 
 ```mermaid
@@ -762,7 +836,7 @@ Clients authenticate with `ScramLoginModule ... username="<tokenId>" password="<
 
 ### Re-authentication and limits
 
-- `connections.max.reauth.ms` (broker, per listener and mechanism): long-lived SASL connections must re-authenticate before this interval, so revoked credentials and expired tokens stop working without closing connections.
+- `connections.max.reauth.ms` (broker, per listener and mechanism, default 0 = no limit): long-lived SASL connections must re-authenticate before this interval, so revoked credentials stop working without closing connections. Mechanisms that report a credential lifetime, such as OAUTHBEARER, are additionally limited by that lifetime even when this is 0.
 - `sasl.server.max.receive.size` (512 KiB default) bounds the size of SASL messages before authentication, which stops oversized unauthenticated payloads.
 - JAAS login modules are restricted by default, which blocks dangerous modules such as JNDI-based ones. Use the system property `org.apache.kafka.allowed.login.modules` to turn this into an allow-list: only the modules you name can be used. The older deny-list property, `org.apache.kafka.disallowed.login.modules`, is deprecated since Kafka 4.2.
 
