@@ -90,7 +90,7 @@ final class EventProducer[F[_]: Async, K, V] private (producer: KafkaProducer[F,
 /**
   * Values of the producer's `compression.type`.
   */
-enum Compression(val configValue: String) {
+enum Compression(val configValue: String) derives CanEqual {
 
   case None   extends Compression("none")
   case Gzip   extends Compression("gzip")
@@ -109,7 +109,7 @@ object EventProducer {
     *   how a key becomes the span attribute `messaging.kafka.message.key`. Instances exist for
     *   String, Int, Long and UUID; for other key types the attribute is omitted
     */
-  def resource[F[_]: Async: Parallel, K, V](
+  def resource[F[_]: {Async, Parallel}, K, V](
       config: ProducerConfig,
       keySerializer: KeySerializer[F, K],
       valueSerializer: ValueSerializer[F, V]
@@ -119,7 +119,7 @@ object EventProducer {
   ): Resource[F, EventProducer[F, K, V]] =
     KafkaProducer
       .resource(settings(config, keySerializer, valueSerializer))
-      .map(producer => new EventProducer(tracing.kafka.producer(producer)))
+      .map(producer => EventProducer(tracing.kafka.producer(producer)))
 
   def settings[F[_], K, V](
       config: ProducerConfig,

@@ -29,7 +29,7 @@ class RetryPolicySpec extends CatsEffectSuite {
       given Random[IO] <- Random.scalaUtilRandom[IO]
       calls            <- Ref[IO].of(0)
       action            =
-        calls.updateAndGet(_ + 1).flatMap(n => IO.raiseWhen(n < 3)(new Exception(s"fail $n")))
+        calls.updateAndGet(_ + 1).flatMap(n => IO.raiseWhen(n < 3)(Exception(s"fail $n")))
       result <- policy.retry(action, _ => true, (_, _) => IO.unit)
       n      <- calls.get
     } yield {
@@ -43,7 +43,7 @@ class RetryPolicySpec extends CatsEffectSuite {
     for {
       given Random[IO] <- Random.scalaUtilRandom[IO]
       result           <-
-        policy.retry(IO.raiseError[Unit](new Exception("boom")), _ => true, (_, _) => IO.unit)
+        policy.retry(IO.raiseError[Unit](Exception("boom")), _ => true, (_, _) => IO.unit)
     } yield assertEquals(
       result.left.map { case (e, attempts) => (e.getMessage, attempts) },
       Left(("boom", 3))
@@ -55,7 +55,7 @@ class RetryPolicySpec extends CatsEffectSuite {
     for {
       given Random[IO] <- Random.scalaUtilRandom[IO]
       result           <- policy.retry(
-                  IO.raiseError[Unit](new IllegalArgumentException),
+                  IO.raiseError[Unit](IllegalArgumentException()),
                   _ => false,
                   (_, _) => IO.unit
                 )

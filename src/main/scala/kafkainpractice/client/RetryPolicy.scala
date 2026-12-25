@@ -31,7 +31,7 @@ final case class RetryPolicy(
     // Cap the exponent so the shift cannot overflow; maxBackoff wins long before that.
     val factor = 1L << math.min(n - 1, 30)
     val nanos  = initialBackoff.toNanos
-    if nanos > maxBackoff.toNanos / factor then maxBackoff
+    if (nanos > maxBackoff.toNanos / factor) maxBackoff
     else (nanos * factor).nanos
   }
 
@@ -40,7 +40,7 @@ final case class RetryPolicy(
     * and error before each wait. On giving up, raises the last error together with the number of
     * attempts made.
     */
-  def retry[F[_]: Temporal: Random, A](
+  def retry[F[_]: {Temporal, Random}, A](
       fa: F[A],
       retryable: Throwable => Boolean,
       onRetry: (Int, Throwable) => F[Unit]

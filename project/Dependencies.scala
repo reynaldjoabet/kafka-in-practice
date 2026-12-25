@@ -5,16 +5,16 @@ object Dependencies {
   private object Versions {
 
     val kafka           = "4.4.0"
-    val fs2Kafka        = "4.2.1"
-    val jackson         = "3.3.0"
+    val fs2Kafka        = "4.3.0"
+    val jackson         = "3.3.1"
     val log4cats        = "2.8.0"
-    val logback         = "1.6.8"
-    val munit           = "1.3.6"
+    val logback         = "1.6.10"
+    val munit           = "1.3.7"
     val munitCatsEffect = "2.2.1"
-    val fs2KafkaOtel4s  = "0.3.0"
-    val otel4s          = "1.2.0"
+    val fs2KafkaOtel4s  = "0.4.0"
+    val otel4s          = "1.3.0"
     // The OpenTelemetry Java SDK. All io.opentelemetry artifacts must share one version.
-    val openTelemetry = "1.68.0"
+    val openTelemetry = "1.69.1"
     // Test only: needed by the Kafka test kit's TLS helpers.
     val bouncyCastle = "1.87"
 

@@ -21,6 +21,7 @@ import munit.CatsEffectSuite
 import org.apache.kafka.clients.admin.{Admin, NewTopic}
 import org.apache.kafka.common.test.{KafkaClusterTestKit, TestKitNodes}
 import org.apache.kafka.common.TopicPartition
+import org.typelevel.otel4s.context.ContextManager
 import org.typelevel.otel4s.oteljava.testkit.trace.TracesTestkit
 import org.typelevel.otel4s.trace.TracerProvider
 
@@ -40,12 +41,14 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
   // shuts its runtime down, which leaves munit waiting forever. Rethrow it as a plain failure.
   private def startCluster(): KafkaClusterTestKit =
     try {
-      val nodes = new TestKitNodes.Builder()
+      val nodes = TestKitNodes
+        .Builder()
         .setCombined(true)
         .setNumBrokerNodes(1)
         .setNumControllerNodes(1)
         .build()
-      val kit = new KafkaClusterTestKit.Builder(nodes)
+      val kit = KafkaClusterTestKit
+        .Builder(nodes)
         // One broker, so the internal topics can only have one replica.
         .setConfigProp("offsets.topic.replication.factor", "1")
         .setConfigProp("offsets.topic.num.partitions", "1")
@@ -58,12 +61,12 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
       kit.waitForReadyBrokers()
       kit
     } catch {
-      case e: LinkageError => throw new RuntimeException("Could not start the test cluster", e)
+      case e: LinkageError => throw RuntimeException("Could not start the test cluster", e)
     }
 
   override def munitFixtures = List(cluster)
 
-  private val names                  = new AtomicInteger
+  private val names                  = AtomicInteger()
   private def unique(prefix: String) = s"$prefix-${names.incrementAndGet()}"
 
   private def connection(clientId: String) =
@@ -75,7 +78,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
   private def createTopic(name: String, partitions: Int): IO[Unit] =
     admin.use(a =>
       IO.blocking(
-        a.createTopics(List(new NewTopic(name, partitions, 1.toShort)).asJava).all().get()
+        a.createTopics(List(NewTopic(name, partitions, 1.toShort)).asJava).all().get()
       ).void
     )
 
@@ -117,7 +120,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
     EventConsumer.resource(config, Deserializer.string[IO], valueDeserializer).use { consumer =>
       consumer.run(handler).background.use { outcome =>
         val finishedEarly =
-          outcome.flatMap(o => IO.raiseError(new AssertionError(s"consumer stopped: $o")))
+          outcome.flatMap(o => IO.raiseError(AssertionError(s"consumer stopped: $o")))
         IO.race(finishedEarly, waitFor(done)).void
       }
     }
@@ -142,7 +145,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
       .timeout(90.seconds)
 
   private def header(r: ConsumerRecord[?, ?], key: String): Option[String] =
-    r.headers.withKey(key).map(h => new String(h.value, UTF_8))
+    r.headers.withKey(key).map(h => String(h.value, UTF_8))
 
   test("delivers every record, in order per key, and commits through the end of each partition") {
     val topic   = unique("orders")
@@ -203,9 +206,9 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
                .map(_(r.value))
                .flatMap {
                  case _ if r.value == "fail" =>
-                   IO.raiseError(new RuntimeException("downstream unavailable"))
+                   IO.raiseError(RuntimeException("downstream unavailable"))
                  case n if r.value == "flaky" && n < 3 =>
-                   IO.raiseError(new RuntimeException("timeout"))
+                   IO.raiseError(RuntimeException("timeout"))
                  case _ => done.update(_ + r.value)
                }
            }
@@ -223,7 +226,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
         List("b" -> "bad", "c" -> "fail"),
         "original key and value kept"
       )
-      val List(decodeFailure, handlerFailure) = deadLetters: @unchecked
+      val List(decodeFailure, handlerFailure) = deadLetters.runtimeChecked
       assertEquals(header(decodeFailure, DeadLetterHeaders.Stage), Some("Decode"))
       assertEquals(header(decodeFailure, DeadLetterHeaders.Attempts), Some("1"))
       assertEquals(header(handlerFailure, DeadLetterHeaders.Stage), Some("Handler"))
@@ -247,7 +250,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
         EventConsumer
           .resource(consumerConfig(topic, group), Deserializer.string[IO], Deserializer.string[IO])
           .use(_.run { r =>
-            if r.value == "poison" then IO.raiseError(new RuntimeException("cannot ship"))
+            if (r.value == "poison") IO.raiseError(RuntimeException("cannot ship"))
             else handled.update(_ :+ r.value)
           })
           .attempt
@@ -274,6 +277,7 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
       .inMemory[IO](_.addTextMapPropagators(W3CTraceContextPropagator.getInstance))
       .use { testkit =>
         given TracerProvider[IO] = testkit.tracerProvider
+        given ContextManager[IO] = testkit.contextManager
         for {
           tracing          <- Tracing.create[IO]()
           given Tracing[IO] = tracing
@@ -286,8 +290,9 @@ class KafkaClientsIntegrationSpec extends CatsEffectSuite {
                  Deserializer.string[IO],
                  (handled.get, attempts.get).mapN((h, n) => h("ok") && n == 3)
                ) { r =>
-                 if r.value == "fail" then attempts
-                   .update(_ + 1) >> IO.raiseError(new RuntimeException("downstream down"))
+                 if (r.value == "fail")
+                   attempts
+                     .update(_ + 1) >> IO.raiseError(RuntimeException("downstream down"))
                  else handled.update(_ + r.value)
                }
           _     <- readAll(dlq, 1)

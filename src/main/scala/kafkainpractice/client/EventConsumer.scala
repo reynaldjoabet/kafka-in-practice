@@ -123,7 +123,7 @@ object DeadLetterHeaders {
   * that moves a partition before its last offsets were committed. Make the handler idempotent, for
   * example by keying writes on topic, partition and offset or on a business id.
   */
-final class EventConsumer[F[_]: Async: Parallel, K, V] private (
+final class EventConsumer[F[_]: {Async, Parallel}, K, V] private (
     config: ConsumerConfig,
     keyDeserializer: KeyDeserializer[F, K],
     valueDeserializer: ValueDeserializer[F, V],
@@ -286,7 +286,7 @@ final class EventConsumer[F[_]: Async: Parallel, K, V] private (
 
 object EventConsumer {
 
-  private enum Stage {
+  private enum Stage derives CanEqual {
     case Decode, Handler
   }
 
@@ -307,7 +307,7 @@ object EventConsumer {
     * @param tracing
     *   no-op unless the caller has a `given Tracing[F]`
     */
-  def resource[F[_]: Async: Parallel, K, V](
+  def resource[F[_]: {Async, Parallel}, K, V](
       config: ConsumerConfig,
       keyDeserializer: KeyDeserializer[F, K],
       valueDeserializer: ValueDeserializer[F, V],
@@ -332,7 +332,7 @@ object EventConsumer {
       logger <- Resource.eval(Slf4jLogger.fromClass[F](classOf[EventConsumer[F, K, V]]))
     } yield {
       given Random[F] = random
-      new EventConsumer(config, keyDeserializer, valueDeserializer, dlq, logger, tracing)
+      EventConsumer(config, keyDeserializer, valueDeserializer, dlq, logger, tracing)
     }
   }
 
@@ -347,7 +347,7 @@ object EventConsumer {
       .pipe(s => config.groupInstanceId.fold(s)(s.withGroupInstanceId))
       .withAutoOffsetReset(config.autoOffsetReset)
       .withIsolationLevel(
-        if config.readCommitted then IsolationLevel.ReadCommitted
+        if (config.readCommitted) IsolationLevel.ReadCommitted
         else IsolationLevel.ReadUncommitted
       )
       .withEnableAutoCommit(false)

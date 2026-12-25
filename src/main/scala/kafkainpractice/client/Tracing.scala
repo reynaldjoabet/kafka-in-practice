@@ -1,10 +1,11 @@
 package kafkainpractice.client
 
-import cats.effect.Concurrent
+import cats.effect.{Concurrent, Temporal}
 import cats.syntax.all.*
 import cats.Parallel
 import fs2.kafka.otel4s.trace.{KafkaMessageKey, KafkaTracer}
 
+import org.typelevel.otel4s.context.ContextManager
 import org.typelevel.otel4s.trace.{Tracer, TracerProvider}
 
 /**
@@ -21,7 +22,12 @@ import org.typelevel.otel4s.trace.{Tracer, TracerProvider}
   * no-op instance is used and nothing is traced. To trace, put one in scope:
   *
   * {{{
-  * OtelJava.autoConfigured[IO]().evalMap(otel => Tracing.create[IO](using otel.tracerProvider))
+  * OtelJava.autoConfigured[IO]()
+  *   .evalMap { otel =>
+  *     given TracerProvider[IO] = otel.tracerProvider
+  *     given ContextManager[IO] = otel.contextManager
+  *     Tracing.create[IO]()
+  *   }
   *   .use { tracing =>
   *     given Tracing[IO] = tracing
   *     EventProducer.resource(...).use(...)
@@ -37,19 +43,23 @@ object Tracing {
     */
   val InstrumentationName = "kafkainpractice"
 
-  def create[F[_]: Concurrent: Parallel: TracerProvider](
+  /**
+    * The `TracerProvider` and the `ContextManager` must come from the same otel4s instance: the
+    * context manager restores the caller's context around the producer's acknowledgements.
+    */
+  def create[F[_]: {Temporal, Parallel, TracerProvider, ContextManager}](
       config: KafkaTracer.Config = KafkaTracer.Config.default
   ): F[Tracing[F]] =
     (KafkaTracer.create[F](config), TracerProvider[F].get(InstrumentationName)).mapN(Tracing(_, _))
 
-  def noop[F[_]: Concurrent: Parallel]: Tracing[F] =
+  def noop[F[_]: {Concurrent, Parallel}]: Tracing[F] =
     Tracing(KafkaTracer.noop[F], Tracer.noop[F])
 
   /**
     * The default when no `Tracing` is in scope: trace nothing. It lives in the companion, so a
     * `given Tracing[F]` in the caller's scope always takes precedence.
     */
-  given noopTracing[F[_]: Concurrent: Parallel]: Tracing[F] = noop[F]
+  given noopTracing: [F[_]: {Concurrent, Parallel}] => Tracing[F] = noop[F]
 
   /**
     * Span attribute `messaging.kafka.message.key` for raw byte keys: omitted, because the bytes may
