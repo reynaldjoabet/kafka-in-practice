@@ -9,8 +9,8 @@ import kafkainpractice.client.*
 import org.typelevel.log4cats.slf4j.Slf4jLogger
 
 // Run against a local broker:
-//   sbt --client "runMain kafkainpractice.examples.ProduceOrders"
-//   sbt --client "runMain kafkainpractice.examples.ConsumeOrders"
+//   sbt --client "cats/runMain kafkainpractice.examples.ProduceOrders"
+//   sbt --client "cats/runMain kafkainpractice.examples.ConsumeOrders"
 // BOOTSTRAP_SERVERS overrides localhost:9092.
 
 private val bootstrapServers = sys.env.getOrElse("BOOTSTRAP_SERVERS", "localhost:9092")

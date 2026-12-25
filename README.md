@@ -4,6 +4,8 @@ How records move from a producer, through replicated partition logs, to consumer
 
 Companion documents: [kraft.md](kraft.md) (KRaft in depth, with failure scenarios), [tiered-storage.md](tiered-storage.md) and [security.md](security.md).
 
+The code is in three modules: [`modules/core`](modules/core) (shared, no effect library), [`modules/cats`](modules/cats) (cats-effect and fs2-kafka) and [`modules/zio`](modules/zio) (ZIO and zio-kafka). [Section 37](#37-the-clients-in-this-project-fs2-kafka-and-zio-kafka) compares the last two.
+
 ## Contents
 
 **Part 1: Foundations**
@@ -65,6 +67,7 @@ Companion documents: [kraft.md](kraft.md) (KRaft in depth, with failure scenario
 34. [Anti-patterns](#34-anti-patterns)
 35. [Self-test](#35-self-test)
 36. [Where to go next](#36-where-to-go-next)
+37. [The clients in this project: fs2-kafka and zio-kafka](#37-the-clients-in-this-project-fs2-kafka-and-zio-kafka)
 
 ---
 
@@ -1946,7 +1949,7 @@ flowchart TD
 - **Keep the original bytes** in the dead-letter record, plus headers with the source topic, partition, offset, and error. Then records can be inspected and replayed.
 - **Retrying in place blocks the partition**, which preserves order but stops progress. **Retry topics** (`orders.retry.1m`, `orders.retry.10m`) let the main partition continue, but they give up ordering for retried records.
 
-This project's `EventConsumer` implements the first two branches: per-record retries with `RetryPolicy`, then a dead-letter topic with `dlq.*` headers, or stopping when no dead-letter topic is configured.
+This project's `EventConsumer` (both the cats and the ZIO version) implements the first two branches: per-record retries with `RetryPolicy`, then a dead-letter topic with `dlq.*` headers, or stopping when no dead-letter topic is configured.
 
 ## 26. Kafka Streams
 
@@ -2198,7 +2201,7 @@ bin/kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type p
 | Integration | Testcontainers (`apache/kafka` image) | Real broker in a container, closer to production |
 | System | `kafka-verifiable-producer.sh` / `-consumer.sh`, Trogdor | Fault injection and load, as Kafka's own system tests do |
 
-This project uses the in-JVM KRaft cluster (see `project/Dependencies.scala` and `src/test/scala/kafkainpractice/client/KafkaClientsIntegrationSpec.scala`), with `Test / fork := true` so the broker gets its own JVM.
+This project uses the in-JVM KRaft cluster (`modules/core/src/test/scala/kafkainpractice/client/TestCluster.scala`), with `Test / fork := true` so the broker gets its own JVM. The cats and ZIO modules each have a `KafkaClientsIntegrationSpec` that runs the same scenarios against it.
 
 Test the failure cases, not only the happy path:
 
@@ -2323,7 +2326,7 @@ So that the partition leader, not the producer, registers the partition with the
 1. **Run it.** Start a single KRaft node, create topics, produce and consume with the console tools. Use `kafka-dump-log.sh` on a segment to see batches.
 2. **Break it.** Run three brokers, kill one during a produce load with `acks=all`, and watch the ISR, `UnderReplicatedPartitions`, and leader changes.
 3. **Watch a rebalance.** Start two consumers in one group, kill one, and watch `kafka-consumer-groups.sh --describe --members` and the logs.
-4. **Read the protocol.** Pick `ProduceRequest.json`, `FetchRequest.json`, and `ConsumerGroupHeartbeatRequest.json` (copied into `src/main/resources/message/`) and follow each field into the code.
+4. **Read the protocol.** Pick `ProduceRequest.json`, `FetchRequest.json`, and `ConsumerGroupHeartbeatRequest.json` (in `clients/src/main/resources/common/message/` of the Kafka source) and follow each field into the code.
 5. **Measure.** Use the perf-test tools to find your own producer and consumer limits.
 6. **Build failure tests** in this project for the cases listed in section 33.
 
@@ -2350,6 +2353,33 @@ KIPs (Kafka Improvement Proposals) explain *why* each feature works the way it d
 | KIP-996 | Pre-vote in KRaft |
 | KIP-1071 | Streams groups |
 | KIP-1106 | `auto.offset.reset=by_duration` |
+
+## 37. The clients in this project: fs2-kafka and zio-kafka
+
+`modules/cats` and `modules/zio` hold the same producer, consumer and example apps, once on fs2-kafka and once on zio-kafka. Both use the same `kafka-clients`, and both consumers promise the same: at-least-once, in order within a partition, retries with backoff, a dead-letter topic with the same `dlq.*` headers, and a graceful stop.
+
+The classes have the same names and the same package, so **an application depends on one of the two modules, never on both**.
+
+| | `modules/cats` | `modules/zio` |
+|---|---|---|
+| Life cycle | `Resource` | `Scope`, and a `ZLayer` for each client |
+| A handler reports failure with | any exception. Everything is retried except `IllegalArgumentException` and `DeserializationException` | `HandlerError.Retryable` or `HandlerError.Permanent` |
+| A bug in the handler (a thrown exception) | retried, then dead-lettered | dead-lettered at once |
+| Errors | exceptions | `ProducerError` and `ConsumerError` in the type |
+| Partition moves away | `RebalanceRevokeMode.Graceful` and `withCommitOnRevoke`: waits up to the session timeout | `withRebalanceSafeCommits`: waits up to `revokeTimeout`. The library default is almost 3 minutes |
+| Group without a committed offset, library default | fails | starts at the end. This project starts both at the beginning |
+| Slow processing | does not stop the consumer | stops the consumer when a partition stream asks for no records for `maxStreamPullInterval` |
+| Settings from the environment | `BOOTSTRAP_SERVERS` in the examples | `KafkaConnectionConfig`, TLS and SASL included |
+| Tracing | OpenTelemetry, through fs2-kafka-otel4s | none yet |
+
+The row to remember in production is **slow processing**. A zio-kafka stream asks for records once per chunk, and a chunk is up to `max.poll.records` long. With the default retry policy one failing record can take about 6 seconds, so 500 of them take most of an hour, far more than zio-kafka's default limit of 5 minutes. The ZIO module therefore uses chunks of 100 records and a limit of 30 minutes. Raise the limit together with the retries.
+
+Run the examples against a broker on `localhost:9092`, with `cats` or `zio` as the module:
+
+```bash
+sbt --client "zio/runMain kafkainpractice.examples.ProduceOrders"
+sbt --client "zio/runMain kafkainpractice.examples.ConsumeOrders"
+```
 
 ## JVM Production Settings for troubleshooting
 ![alt text](image.png)

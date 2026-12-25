@@ -23,4 +23,11 @@ final case class KafkaConnection(
   private[client] def properties: Map[String, String] =
     security ++ clientRack.map("client.rack" -> _)
 
+  /**
+    * Leaves out the values in `security`: they can hold passwords, and this ends up in logs.
+    */
+  override def toString: String =
+    s"KafkaConnection($bootstrapServers, $clientId, $clientRack, " +
+      s"security: ${security.keys.toList.sorted.mkString("[", ", ", "]")})"
+
 }

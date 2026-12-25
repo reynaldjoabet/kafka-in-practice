@@ -16,22 +16,44 @@ object Dependencies {
     // The OpenTelemetry Java SDK. All io.opentelemetry artifacts must share one version.
     val openTelemetry = "1.69.1"
     // Test only: needed by the Kafka test kit's TLS helpers.
-    val bouncyCastle = "1.87"
+    val bouncyCastle    = "1.87"
+    val zio             = "2.1.28"
+    val zioKafka        = "4.2.0"
+    val zioLoggingSlf4j = "2.5.5"
 
   }
 
-  val kafka = Seq(
-    "org.apache.kafka" % "kafka-clients" % Versions.kafka,
-    "org.typelevel"   %% "fs2-kafka"     % Versions.fs2Kafka
+  // Named explicitly so that both modules use the same client as the test cluster.
+  private val kafkaClients = "org.apache.kafka" % "kafka-clients" % Versions.kafka
+
+  private val logback = "ch.qos.logback" % "logback-classic" % Versions.logback
+
+  private val munit = "org.scalameta" %% "munit" % Versions.munit % Test
+
+  val fs2Kafka = Seq(
+    kafkaClients,
+    "org.typelevel" %% "fs2-kafka" % Versions.fs2Kafka
+  )
+
+  val zioKafka = Seq(
+    kafkaClients,
+    "dev.zio" %% "zio"         % Versions.zio,
+    "dev.zio" %% "zio-streams" % Versions.zio,
+    "dev.zio" %% "zio-kafka"   % Versions.zioKafka
   )
 
   val json = Seq(
     "tools.jackson.core" % "jackson-databind" % Versions.jackson
   )
 
-  val logging = Seq(
-    "org.typelevel" %% "log4cats-slf4j"  % Versions.log4cats,
-    "ch.qos.logback" % "logback-classic" % Versions.logback
+  val catsLogging = Seq(
+    "org.typelevel" %% "log4cats-slf4j" % Versions.log4cats,
+    logback
+  )
+
+  val zioLogging = Seq(
+    "dev.zio" %% "zio-logging-slf4j2" % Versions.zioLoggingSlf4j,
+    logback
   )
 
   // Tracing: OpenTelemetry spans for fs2-kafka producers and consumers (fs2-kafka-otel4s), the
@@ -45,9 +67,16 @@ object Dependencies {
     "org.typelevel"     %% "otel4s-oteljava-testkit"                   % Versions.otel4s % Test
   )
 
-  val testing = Seq(
-    "org.scalameta" %% "munit"             % Versions.munit           % Test,
+  val testing = Seq(munit)
+
+  val catsTesting = Seq(
+    munit,
     "org.typelevel" %% "munit-cats-effect" % Versions.munitCatsEffect % Test
+  )
+
+  val zioTesting = Seq(
+    "dev.zio" %% "zio-test"     % Versions.zio % Test,
+    "dev.zio" %% "zio-test-sbt" % Versions.zio % Test
   )
 
   // An in-JVM KRaft cluster (the one Kafka's own integration tests use), so the client tests

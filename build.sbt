@@ -18,19 +18,54 @@ ThisBuild / scalacOptions := Seq(
 )
 
 lazy val root = (project in file("."))
+  .aggregate(core, cats, zio)
   .settings(
-    name                 := "kafka-in-practice",
-    libraryDependencies ++=
-      Dependencies.kafka ++
-        Dependencies.json ++
-        Dependencies.logging ++
-        Dependencies.tracing ++
-        Dependencies.testing ++
-        Dependencies.kafkaTestKit,
-    // The test broker runs inside the test JVM; fork so it gets its own
-    // heap and is torn down with the forked JVM.
-    Test / fork := true
+    name           := "kafka-in-practice",
+    publish / skip := true
   )
+
+// What both clients share, without an effect library: connection settings, retry policy,
+// dead-letter headers. Its tests hold the in-JVM Kafka cluster the other modules test against.
+lazy val core = (project in file("modules/core"))
+  .settings(
+    name                 := "kafka-in-practice-core",
+    libraryDependencies ++= Dependencies.testing ++ Dependencies.kafkaTestKit,
+    forkedTests
+  )
+
+// Producer, consumer and examples on cats-effect and fs2-kafka, with OpenTelemetry tracing.
+lazy val cats = (project in file("modules/cats"))
+  .dependsOn(core % "compile->compile;test->test")
+  .settings(
+    name                 := "kafka-in-practice-cats",
+    libraryDependencies ++=
+      Dependencies.fs2Kafka ++
+        Dependencies.json ++
+        Dependencies.catsLogging ++
+        Dependencies.tracing ++
+        Dependencies.catsTesting,
+    forkedTests
+  )
+
+// The same producer, consumer and examples on ZIO and zio-kafka. The class names and the package
+// are those of the cats module on purpose: an application depends on one of the two, never both.
+lazy val zio = (project in file("modules/zio"))
+  .dependsOn(core % "compile->compile;test->test")
+  .settings(
+    name                 := "kafka-in-practice-zio",
+    libraryDependencies ++=
+      Dependencies.zioKafka ++ Dependencies.zioLogging ++ Dependencies.zioTesting,
+    forkedTests,
+    // The examples have no default address, so nothing in the code points at a local broker.
+    // An example started from sbt gets one here.
+    run / fork    := true,
+    run / envVars := Map("KAFKA_BOOTSTRAP_SERVERS" -> "localhost:9092") ++
+      sys.env.filter((name, _) => name.startsWith("KAFKA_"))
+  )
+
+// The test broker runs inside the test JVM; fork so it gets its own heap and is torn down with
+// the forked JVM.
+lazy val forkedTests = Seq(Test / fork := true)
 
 semanticdbEnabled := true
 

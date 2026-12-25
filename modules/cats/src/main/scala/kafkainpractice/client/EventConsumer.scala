@@ -1,7 +1,5 @@
 package kafkainpractice.client
 
-import java.nio.charset.StandardCharsets.UTF_8
-
 import scala.concurrent.duration.*
 
 import cats.data.NonEmptyList
@@ -84,24 +82,6 @@ final class RecordProcessingException(
       s"Giving up on $topic-$partition@$offset after $attempts attempt(s): ${cause.getMessage}",
       cause
     )
-
-/**
-  * Headers added to a dead-lettered record. The original key, value and headers are kept byte for
-  * byte, so the record can be inspected or replayed to the source topic.
-  */
-object DeadLetterHeaders {
-
-  val Topic          = "dlq.original.topic"
-  val Partition      = "dlq.original.partition"
-  val Offset         = "dlq.original.offset"
-  val Timestamp      = "dlq.original.timestamp"
-  val ConsumerGroup  = "dlq.consumer.group"
-  val Stage          = "dlq.failure.stage"
-  val Attempts       = "dlq.failure.attempts"
-  val ExceptionClass = "dlq.exception.class"
-  val ExceptionMsg   = "dlq.exception.message"
-
-}
 
 /**
   * At-least-once consumer.
@@ -192,7 +172,7 @@ final class EventConsumer[F[_]: {Async, Parallel}, K, V] private (
     decode(raw).attempt.flatMap {
       case Left(e) =>
         // Decoding is deterministic, so retrying cannot help.
-        deadLetter(raw, Stage.Decode, e, attempts = 1)
+        deadLetter(raw, DeadLetterStage.Decode, e, attempts = 1)
       case Right(record) =>
         config.retry
           .retry(
@@ -210,7 +190,7 @@ final class EventConsumer[F[_]: {Async, Parallel}, K, V] private (
           )
           .flatMap {
             case Right(())           => Async[F].unit
-            case Left((e, attempts)) => deadLetter(raw, Stage.Handler, e, attempts)
+            case Left((e, attempts)) => deadLetter(raw, DeadLetterStage.Handler, e, attempts)
           }
     }
 
@@ -222,14 +202,25 @@ final class EventConsumer[F[_]: {Async, Parallel}, K, V] private (
 
   private def deadLetter(
       raw: ConsumerRecord[Array[Byte], Array[Byte]],
-      stage: Stage,
+      stage: DeadLetterStage,
       error: Throwable,
       attempts: Int
   ): F[Unit] =
     (deadLetters, config.deadLetterTopic).tupled match {
       case Some((producer, topic)) =>
-        val record = ProducerRecord(topic, raw.key, raw.value)
-          .withHeaders(raw.headers.concat(deadLetterHeaders(raw, stage, error, attempts)))
+        val deadLetter = DeadLetter(
+          raw.topic,
+          raw.partition,
+          raw.offset,
+          raw.timestamp.toOption,
+          config.groupId,
+          stage,
+          attempts,
+          error
+        )
+        val added  = Headers.fromSeq(deadLetter.headers.map((key, value) => Header(key, value)))
+        val record =
+          ProducerRecord(topic, raw.key, raw.value).withHeaders(raw.headers.concat(added))
         logger.error(error)(
           s"Sending ${position(raw)} to $topic after $attempts attempt(s) ($stage)"
         ) >> spanEvent(
@@ -261,34 +252,9 @@ final class EventConsumer[F[_]: {Async, Parallel}, K, V] private (
       )
     }
 
-  private def deadLetterHeaders(
-      raw: ConsumerRecord[Array[Byte], Array[Byte]],
-      stage: Stage,
-      error: Throwable,
-      attempts: Int
-  ): Headers = {
-    def h(key: String, value: String) = Header(key, value.getBytes(UTF_8))
-    Headers.fromSeq(
-      List(
-        h(DeadLetterHeaders.Topic, raw.topic),
-        h(DeadLetterHeaders.Partition, raw.partition.toString),
-        h(DeadLetterHeaders.Offset, raw.offset.toString),
-        h(DeadLetterHeaders.ConsumerGroup, config.groupId),
-        h(DeadLetterHeaders.Stage, stage.toString),
-        h(DeadLetterHeaders.Attempts, attempts.toString),
-        h(DeadLetterHeaders.ExceptionClass, error.getClass.getName),
-        h(DeadLetterHeaders.ExceptionMsg, Option(error.getMessage).getOrElse(""))
-      ) ++ raw.timestamp.toOption.map(ts => h(DeadLetterHeaders.Timestamp, ts.toString))
-    )
-  }
-
 }
 
 object EventConsumer {
-
-  private enum Stage derives CanEqual {
-    case Decode, Handler
-  }
 
   private def position(r: ConsumerRecord[?, ?]): String = s"${r.topic}-${r.partition}@${r.offset}"
 

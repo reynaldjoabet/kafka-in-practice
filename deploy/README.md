@@ -213,7 +213,7 @@ val connection = KafkaConnection(
 )
 ```
 
-The examples in `Orders.scala` currently build a `KafkaConnection` without `security`, so they need this change to talk to this cluster.
+The examples in `modules/cats` build a `KafkaConnection` without `security`, so they need this change to talk to this cluster. Those in `modules/zio` read it from environment variables: `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_JAAS_CONFIG`, `KAFKA_SSL_TRUSTSTORE_TYPE` and `KAFKA_SSL_TRUSTSTORE_LOCATION`.
 
 ### Admin commands
 
