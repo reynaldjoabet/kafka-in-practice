@@ -4,7 +4,9 @@ How records move from a producer, through replicated partition logs, to consumer
 
 Companion documents: [kraft.md](kraft.md) (KRaft in depth, with failure scenarios), [tiered-storage.md](tiered-storage.md) and [security.md](security.md).
 
-The code is in three modules: [`modules/core`](modules/core) (shared, no effect library), [`modules/cats`](modules/cats) (cats-effect and fs2-kafka) and [`modules/zio`](modules/zio) (ZIO and zio-kafka). [Section 37](#37-the-clients-in-this-project-fs2-kafka-and-zio-kafka) compares the last two.
+The Kafka clients span three modules: [`modules/core`](modules/core) (shared, no effect library), [`modules/cats`](modules/cats) (cats-effect and fs2-kafka) and [`modules/zio`](modules/zio) (ZIO and zio-kafka). [Section 37](#37-the-clients-in-this-project-fs2-kafka-and-zio-kafka) compares the last two.
+
+The fourth module, [`modules/protobuf`](modules/protobuf), contains ScalaPB and Avro examples. Run `sbt protobuf/compile` to generate the Scala classes and compile the examples.
 
 ## Contents
 

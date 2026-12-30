@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "com.api.v1";
+
+import "google/protobuf/wrappers.proto";
+
+package com.api.v1;
+
+service GreyhoundSidecar {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  rpc Produce (ProduceRequest) returns (ProduceResponse);
+  rpc CreateTopics (CreateTopicsRequest) returns (CreateTopicsResponse);
+  rpc StartConsuming (StartConsumingRequest) returns (StartConsumingResponse);
+  rpc StopConsuming (StopConsumingRequest) returns (StopConsumingResponse);
+
+  // in the future:
+  // batch produce, batch consume, retry policies, more consumer features
+  // handling failures/restarts - keep-alive, re-subscribing consumers
+}
+
+message RegisterRequest {
+  string host = 1;
+  string port = 2;
+}
+
+message RegisterResponse {
+  string registration_id = 1;
+}
+
+message StartConsumingRequest {
+  repeated Consumer consumers = 1;
+  repeated BatchConsumer batch_consumers = 2;
+  string registration_id = 3;
+}
+
+message Consumer {
+  string id = 1;
+  string group = 2;
+  string topic = 3;
+  oneof RetryStrategy {
+    NoRetry no_retry = 4;
+    BlockingRetry blocking = 5;
+    NonBlockingRetry non_blocking = 6;
+  }
+}
+
+message BatchConsumer {
+  string id = 1;
+  string group = 2;
+  string topic = 3;
+  oneof RetryStrategy {
+    NoRetry no_retry = 4;
+    BlockingRetry blocking = 5;
+  }
+  map<string, string> extraProperties = 6;
+}
+
+message NoRetry {
+}
+
+message BlockingRetry {
+  int32 interval = 1;
+}
+
+message NonBlockingRetry {
+  repeated int32 intervals = 1; // a retry topic will be created for each interval. intervals in milliseconds
+  google.protobuf.Int32Value partitions = 2; // amount of partitions for each created retry topic
+}
+
+message StartConsumingResponse {
+}
+
+message ProduceRequest {
+  string topic = 1;
+  google.protobuf.StringValue payload = 2;
+  oneof Target {
+    string key = 3;
+  }
+  map<string, string> custom_headers = 4;
+}
+
+message ProduceResponse {
+
+}
+
+message CreateTopicsRequest {
+  repeated TopicToCreate topics = 1;
+}
+
+message TopicToCreate {
+  string name = 1;
+  google.protobuf.Int32Value partitions = 2;
+}
+
+message CreateTopicsResponse {
+
+}
+
+message StopConsumingRequest {
+  repeated ConsumerDetails consumers_details = 1;
+  string registration_id = 2;
+}
+
+message ConsumerDetails {
+  string group = 1;
+  string topic = 2; // Field Numbers Instead of Names
+}
+
+message StopConsumingResponse {
+}

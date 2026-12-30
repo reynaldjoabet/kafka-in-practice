@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package zipkin;
+
+message Endpoint {
+  string serviceName = 1;
+  string ipv4 = 2;
+  int32 port = 3;
+}
+
+message Annotation {
+  int64 timestamp = 1;
+  string value = 2;
+}
+
+message Span {
+  string traceId = 1;
+  string name = 2;
+  string id = 3;
+  optional string parentId = 4;
+  int64 timestamp = 5;
+  int64 duration = 6;
+  Endpoint localEndpoint = 7;
+  optional Endpoint remoteEndpoint = 8;
+  repeated Annotation annotations = 9;
+  map<string, string> tags = 10;
+}

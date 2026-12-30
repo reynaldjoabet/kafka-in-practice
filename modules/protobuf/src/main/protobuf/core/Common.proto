@@ -1,0 +1,22 @@
+ syntax = "proto3";
+
+// package core.common.protobuf.v1;
+// option java_package = "core.common.protobuf.msg";
+// option optimize_for = SPEED;
+
+// // option (scalapb.options) = {
+// //   import: "core.common.protobuf.TypeMappers._"
+// //   single_file: true
+// // };
+
+// import "scalapb/scalapb.proto";
+
+// message Seat {
+//     int32 row = 1 [(scalapb.field).type = "core.booking.state.Row"];
+//     int32 number = 2 [(scalapb.field).type = "core.booking.state.SeatNumber"];
+// }
+
+// message Ticket {
+//     Seat seat = 1 [(scalapb.field).type = "core.booking.state.Seat", (scalapb.field).no_box = true];
+//     string price = 2 [(scalapb.field).type = "core.booking.state.Money"];
+// }

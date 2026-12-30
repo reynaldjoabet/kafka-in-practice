@@ -1,0 +1,64 @@
+syntax = "proto3";
+import "scalapb/scalapb.proto"; // Enables ScalaPB-specific options
+import "google/protobuf/timestamp.proto";
+
+package example.proto.booking;
+
+option java_multiple_files = true;
+option java_package = "com.booking";// This only affects Java/Scala code generation.
+
+
+message BookingID {
+  string value = 1;
+}
+
+message LatLonV1 {
+  double lat = 1;
+  double lon = 2;
+}
+
+message BookingV1 {
+  BookingID id = 1                      [(scalapb.field).required = true];
+  google.protobuf.Timestamp time = 2    [(scalapb.field).required = true];
+  LatLonV1 origin = 3               [(scalapb.field).required = true];
+  LatLonV1 destination = 4          [(scalapb.field).required = true];
+  int32 passenger_count = 5;
+  BookingStatusV1 status = 6        [(scalapb.field).required = true];
+}
+
+message BookingStatusV1 {
+  enum Status {
+    PENDING = 0;
+    ACCEPTED = 1;
+    REJECTED = 2;
+    CANCELLED = 3;
+  }
+
+  Status value = 1;
+}
+
+
+// message user_profile {
+//   option (scalapb.message).name = "UserProfile";
+//   string name = 1;
+// }
+//Generates a case class named UserProfile instead of user_profile.
+
+// message Animal {
+//   option (scalapb.message).sealed_oneof = true;
+//   oneof kind {
+//     Dog dog = 1;
+//     Cat cat = 2;
+//   }
+// }
+
+message Dog{
+  int32 age=1;
+}
+
+message Cat{
+  int32 age=1;
+}
+//Generates a sealed trait in Scala instead of using a standard oneof.
+
+///ScalaPB provides scalapb.proto automatically if you use sbt-protoc

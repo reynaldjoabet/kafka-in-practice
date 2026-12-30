@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "core";// This only affects Java/Scala code generation.
+//package models; //This defines the Protobuf namespace and applies to all languages.
+
+message UserinfoResponse {
+  optional string resultCode = 1;
+  optional string resultMessage = 2;
+  optional UserinfoResponseAction action = 3;
+  repeated string claims = 4;
+  optional int64 clientId = 5;
+  optional string clientIdAlias = 6;
+  optional bool clientIdAliasUsed = 7;
+  optional string responseContent = 8;
+  repeated string scopes = 9;
+  optional string subject = 10;
+  optional string token = 11;
+  repeated Property properties = 12;
+  optional string userInfoClaims = 13;
+  repeated Pair serviceAttributes = 14;
+  repeated Pair clientAttributes = 15;
+  repeated string consentedClaims = 16;
+  repeated string requestedClaimsForTx = 17;
+  repeated RequestedVerifiedClaims requestedVerifiedClaimsForTx = 18;
+  optional string transformedClaims = 19;
+  optional string clientEntityId = 20;
+  optional bool clientEntityIdUsed = 21;
+}
+
+// Enum Definition
+enum UserinfoResponseAction {
+  INTERNAL_SERVER_ERROR = 0;
+  BAD_REQUEST = 1;
+  UNAUTHORIZED = 2;
+  FORBIDDEN = 3;
+  OK = 4;
+}
+
+// Nested message for requestedVerifiedClaimsForTx
+message RequestedVerifiedClaims {
+  repeated string claims = 1;
+}
+
+// Assuming Property and Pair are defined elsewhere
+message Property {
+  string key = 1;
+  string value = 2;
+}
+
+message Pair {
+  string key = 1;
+  string value = 2;
+}
+

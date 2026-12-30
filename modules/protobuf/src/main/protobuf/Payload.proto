@@ -1,0 +1,7 @@
+syntax = "proto3";
+import "Transaction.proto";
+package models;
+message PayloadMessage {
+    bytes headerId = 1;
+    repeated TransactionMessage txs = 2;
+}

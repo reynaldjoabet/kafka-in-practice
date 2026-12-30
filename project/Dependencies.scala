@@ -35,6 +35,13 @@ object Dependencies {
     "org.typelevel" %% "fs2-kafka" % Versions.fs2Kafka
   )
 
+  val protobuf = Seq(
+    "com.github.fd4s"      %% "fs2-kafka-vulcan"     % "3.6.0",
+    "com.github.fd4s"      %% "vulcan-generic"       % "1.11.1",
+    "com.thesamet.scalapb" %% "scalapb-runtime-grpc" % scalapb.compiler.Version.scalapbVersion,
+    "com.thesamet.scalapb" %% "scalapb-runtime"      % scalapb.compiler.Version.scalapbVersion % "protobuf"
+  )
+
   val zioKafka = Seq(
     kafkaClients,
     "dev.zio" %% "zio"         % Versions.zio,

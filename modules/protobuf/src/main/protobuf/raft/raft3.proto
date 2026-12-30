@@ -1,0 +1,43 @@
+ syntax = "proto3";
+
+package raft3;
+option java_package = "com";
+message LogEntry {
+  int32 Index = 1;
+  int32 Term = 2;
+  string CommandName = 3;
+}
+
+message AppendEntriesRequest {
+  int32 Term = 1;
+  int32 PrevLogIndex = 2;
+  int32 PrevLogTerm = 3;
+  int32 CommitIndex = 4;
+  int32 LeaderId = 5;
+  repeated LogEntry Entries = 6;
+}
+
+message AppendEntriesResponse {
+  int32 Term = 1;
+  bool Success = 2;
+  // Faster conflict resolution optimization
+  int32 ConflictIndex = 3;
+  int32 ConflictTerm = 4;
+}
+
+message RequestVoteRequest {
+  int32 Term = 1;
+  int32 LastLogIndex = 2;
+  int32 LastLogTerm = 3;
+  int32 CandidateId = 4;
+}
+
+message RequestVoteResponse {
+  int32 Term = 1;
+  bool VoteGranted = 2;
+}
+
+service Raft {
+  rpc AppendEntries(AppendEntriesRequest) returns (AppendEntriesResponse) {}
+  rpc RequestVote(RequestVoteRequest) returns (RequestVoteResponse) {}
+}

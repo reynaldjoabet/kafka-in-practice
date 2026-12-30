@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package example.proto.vehicle;
+
+import "scalapb/scalapb.proto";
+import "vehicle/models.proto";
+option java_package = "com.vehicle";
+
+message VehicleCommand {
+  oneof command {
+    SetSpeedV1 set_speed_v1 = 1;
+    SetPositionV1 set_position_v1 = 2;
+    GetSpeedV1 get_speed_v1 = 3;
+    GetPositionV1 get_position_v1 = 4;
+    GetRecoveryCountV1 get_recovery_count_v1 = 5;
+    IncrementRecoveryCountV1 increment_recovery_count_v1 = 6;
+  }
+}
+
+message SetSpeedV1 {
+  SpeedV1 speed = 1             [(scalapb.field).required = true];
+}
+message SetPositionV1 {
+  LatLonV1 position = 1         [(scalapb.field).required = true];
+}
+message GetSpeedV1 {}
+message GetPositionV1 {}
+message GetRecoveryCountV1 {}
+message IncrementRecoveryCountV1 {}

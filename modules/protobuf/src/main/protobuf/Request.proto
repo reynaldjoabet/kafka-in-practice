@@ -1,0 +1,21 @@
+syntax = "proto3";
+package proto;
+
+option java_package = "org.apache.pulsar.functions.proto";
+option java_outer_classname = "Request";
+option java_multiple_files = true;
+
+import "Function.proto";
+
+message ServiceRequest {
+    enum ServiceRequestType {
+        UPDATE = 0;
+        DELETE = 1;
+        INITIALIZE = 2;
+    }
+
+    ServiceRequestType serviceRequestType = 1;
+    string requestId = 2;
+    FunctionMetaData functionMetaData = 3;
+    string workerId = 4;
+}

@@ -1,0 +1,6 @@
+syntax = "proto3";
+package models;
+message InetSocketAddressMessage {
+    string host = 1;
+    uint32 port = 2;
+}

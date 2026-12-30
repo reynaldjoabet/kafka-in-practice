@@ -1,0 +1,75 @@
+syntax = "proto3";
+import "SyntaxMessage.proto";
+import "SnapshotManifest.proto";
+import "SnapshotChunk.proto";
+package models;
+message GeneralizedNetworkMessage {
+
+    message SyncInfoMessage {
+        repeated bytes lastHeaderIds = 1;
+    }
+
+    message InvMessage {
+        bytes modifierTypeId = 1;
+        repeated bytes modifiers = 2;
+    }
+
+    message RequestModifiersMessage {
+        bytes modifierTypeId = 1;
+        repeated bytes modifiers = 2;
+    }
+
+    message ModifiersMessage {
+
+        message MapFieldEntry {
+            bytes key = 1;
+            bytes value = 2;
+        }
+
+        bytes modifierTypeId = 1;
+        repeated MapFieldEntry map = 2;
+    }
+
+    message GetPeersMessage {
+    }
+
+    message PeersMessage {
+        repeated InetSocketAddressMessage peers = 1;
+    }
+
+    message HandshakeMessage {
+        bytes protocolVersion = 1;
+        string nodeName = 2;
+        InetSocketAddressMessage declaredAddress = 3;
+        uint64 time = 4;
+    }
+
+    message RequestManifestMessage {
+        bytes manifestId =1;
+    }
+    message ResponseManifestMessage {
+        SnapshotManifestMessage manifest = 1;
+    }
+    message RequestChunkMessage {
+        bytes chunkId = 1;
+    }
+    message ResponseChunkMessage {
+        SnapshotChunkMessage chunk = 1;
+    }
+
+    bytes magic = 1;
+    bytes checksum = 2;
+    oneof innerMessage {
+        SyncInfoMessage syncInfoMessage = 3;
+        InvMessage invMessage = 4;
+        RequestModifiersMessage requestModifiersMessage = 5;
+        ModifiersMessage modifiersMessage = 6;
+        GetPeersMessage getPeersMessage = 7;
+        PeersMessage peersMessage = 8;
+        HandshakeMessage handshakeMessage = 9;
+        RequestManifestMessage requestManifestMessage = 10;
+        ResponseManifestMessage responseManifestMessage = 11;
+        RequestChunkMessage requestChunkMessage = 12;
+        ResponseChunkMessage responseChunkMessage = 13;
+    }
+}

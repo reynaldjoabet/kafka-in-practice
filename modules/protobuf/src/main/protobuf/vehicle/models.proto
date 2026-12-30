@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package example.proto.vehicle;
+option java_package = "com.vehicle";
+
+message SpeedV1 {
+  double metersPerSecond = 1;
+}
+
+message LatLonV1 {
+  double lat = 1;
+  double lon = 2;
+}

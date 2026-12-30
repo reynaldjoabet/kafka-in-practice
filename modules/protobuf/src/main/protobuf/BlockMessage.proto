@@ -1,0 +1,10 @@
+syntax = "proto3";
+import "Header.proto";
+import "Payload.proto";
+package models;
+
+message BlockMessage {
+
+    HeaderMessage header = 1;
+    PayloadMessage payload = 2;
+}

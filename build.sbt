@@ -18,7 +18,7 @@ ThisBuild / scalacOptions := Seq(
 )
 
 lazy val root = (project in file("."))
-  .aggregate(core, cats, zio)
+  .aggregate(core, cats, zio, protobuf)
   .settings(
     name           := "kafka-in-practice",
     publish / skip := true
@@ -77,3 +77,14 @@ lazy val sbtForkSettings = Seq(
     case (key, value) if key.startsWith("env.") => s"-D$key=$value"
   }.toSeq
 )
+
+lazy val protobuf = (project in file("modules/protobuf"))
+  .settings(
+    name := "kafka-in-practice-protobuf",
+    // ScalaPB compares generated messages with default instances without CanEqual evidence.
+    scalacOptions        -= "-language:strictEquality",
+    scalacOptions        += "-Wconf:src=.*/src_managed/main/scalapb/.*:s",
+    resolvers            += "Confluent".at("https://packages.confluent.io/maven/"),
+    Compile / PB.targets := Seq(scalapb.gen() -> (Compile / sourceManaged).value / "scalapb"),
+    libraryDependencies ++= Dependencies.protobuf ++ Dependencies.catsLogging ++ Dependencies.testing
+  )

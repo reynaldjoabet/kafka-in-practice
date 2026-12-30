@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package example.proto.payment;
+option java_package = "com";
+message Payment {
+  oneof payment_method {
+    string credit_card_number = 1;
+    string paypal_email = 2;
+    string bank_account = 3;
+  }
+}
+//At most one field can be set at a time.

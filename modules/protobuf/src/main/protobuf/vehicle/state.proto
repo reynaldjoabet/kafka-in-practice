@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package example.proto.vehicle;
+option java_package = "com.vehicle";
+import "vehicle/models.proto";
+
+message VehicleStateV1 {
+  LatLonV1 position = 1;
+  SpeedV1 speed = 2;
+  uint32 recovery_count = 3;
+}
