@@ -53,22 +53,24 @@ object KafkaMain extends IOApp {
     val productToAliases: Int => IO[List[String]] =
       productId =>
         IO.pure(
-          (for (i <- 0 until 2) yield s"alias $i of product $productId").toList
+          (for (i <- 0.until(2)) yield s"alias $i of product $productId").toList
         )
 
     producer.use { producer =>
-      consumer.consumeChunk { chunk =>
-        Stream
-          .foldable(chunk)
-          .evalTap(logIfError(logger.error))
-          .collect(rightValueOnly)
-          .map(_.value)
-          .evalMap(productToProductWithAliases(productToAliases))
-          .map(withAlias => ProducerRecord("kata-fs2.output", withAlias.id, withAlias))
-          .compile
-          .to(Chunk)
-          .flatTap(producer.produce)
-          .as(KafkaConsumeChunk.CommitNow)
+      consumer.compile.resource.lastOrError.use { subscribed =>
+        subscribed.consumeChunk { chunk =>
+          Stream
+            .foldable(chunk)
+            .evalTap(logIfError(logger.error))
+            .collect(rightValueOnly)
+            .map(_.value)
+            .evalMap(productToProductWithAliases(productToAliases))
+            .map(withAlias => ProducerRecord("kata-fs2.output", withAlias.id, withAlias))
+            .compile
+            .to(Chunk)
+            .flatTap(producer.produce)
+            .as(KafkaConsumeChunk.CommitNow)
+        }
       }
     }
   }
@@ -110,7 +112,7 @@ object KafkaFs2Consumer {
       valueDeserializer: ResourceIO[ValueDeserializer[IO, V]],
       mkConsumer: MkConsumer[IO]
   ): fs2.Stream[IO, ConsumerRecord[K, Either[ValueDeserializeError, V]]] =
-    nonFailingConsumer.records.map(_.record)
+    nonFailingConsumer[K, V].flatMap(_.records).map(_.record)
 
   def logIfError[K, V](
       logFunction: ValueDeserializeError => (=> String) => IO[Unit]

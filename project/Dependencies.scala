@@ -36,8 +36,8 @@ object Dependencies {
   )
 
   val protobuf = Seq(
-    "com.github.fd4s"      %% "fs2-kafka-vulcan"     % "3.6.0",
-    "com.github.fd4s"      %% "vulcan-generic"       % "1.11.1",
+    "org.typelevel"        %% "fs2-kafka-vulcan"     % "4.2.0",
+    "com.github.fd4s"      %% "vulcan-generic"       % "1.14.1",
     "com.thesamet.scalapb" %% "scalapb-runtime-grpc" % scalapb.compiler.Version.scalapbVersion,
     "com.thesamet.scalapb" %% "scalapb-runtime"      % scalapb.compiler.Version.scalapbVersion % "protobuf"
   )

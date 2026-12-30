@@ -14,4 +14,4 @@ addSbtPlugin("com.github.sbt" % "sbt-digest" % "2.2.0-M1")
 addSbtPlugin("com.github.sbt" % "sbt-gzip" % "2.1.0-M1")
 
 addSbtPlugin("com.thesamet" % "sbt-protoc" % "1.1.0")
-libraryDependencies += "com.thesamet.scalapb" %% "compilerplugin" % "0.11.22"
+libraryDependencies += "com.thesamet.scalapb" %% "compilerplugin" % "1.0.0"
