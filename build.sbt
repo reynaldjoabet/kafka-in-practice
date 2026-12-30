@@ -86,5 +86,5 @@ lazy val protobuf = (project in file("modules/protobuf"))
     scalacOptions        += "-Wconf:src=.*/src_managed/main/scalapb/.*:s",
     resolvers            += "Confluent".at("https://packages.confluent.io/maven/"),
     Compile / PB.targets := Seq(scalapb.gen() -> (Compile / sourceManaged).value / "scalapb"),
-    libraryDependencies ++= Dependencies.protobuf ++ Dependencies.catsLogging ++ Dependencies.testing
+    libraryDependencies ++= Dependencies.protobuf ++ Dependencies.catsLogging ++ Dependencies.catsTesting
   )

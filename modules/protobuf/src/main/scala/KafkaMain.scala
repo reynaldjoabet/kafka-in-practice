@@ -3,17 +3,14 @@ import cats.syntax.all.{toContravariantOps, toShow}
 import cats.Show
 import fs2.{Chunk, Stream}
 import fs2.kafka.*
-import fs2.kafka.{KafkaConsumer, KafkaProducer, ProducerRecord, ValueDeserializer, ValueSerializer}
-import fs2.kafka.{ValueDeserializer, ValueSerializer}
 import fs2.kafka.consumer.KafkaConsumeChunk
 import fs2.kafka.consumer.MkConsumer
 import fs2.kafka.producer.MkProducer
-import fs2.kafka.vulcan.{AvroSettings, SchemaRegistryClientSettings}
 import fs2.kafka.vulcan.{avroDeserializer, avroSerializer, AvroSettings}
+import fs2.kafka.vulcan.SchemaRegistryClientSettings
 
 import org.typelevel.log4cats.slf4j.Slf4jFactory
 import org.typelevel.log4cats.SelfAwareStructuredLogger
-import _root_.vulcan.generic.*
 import _root_.vulcan.Codec
 import KafkaFs2Consumer.*
 import KafkaFs2Producer.*
@@ -24,7 +21,10 @@ object KafkaMain extends IOApp {
       productIdToAliases: Int => IO[List[String]]
   )(
       product: KplerProduct
-  ): IO[KplerProductWithAliases] = ???
+  ): IO[KplerProductWithAliases] =
+    productIdToAliases(product.id).map(aliases =>
+      KplerProductWithAliases(product.id, product.name, aliases)
+    )
 
   private val logger: SelfAwareStructuredLogger[IO] =
     Slf4jFactory.create[IO].getLoggerFromClass(classOf[KafkaMain.type])
@@ -37,9 +37,6 @@ object KafkaMain extends IOApp {
 
     given ResourceIO[ValueDeserializer[IO, KplerProduct]] =
       Serdes.valueDeserializer(avroSettings)
-
-    // val valueDeserializer: ResourceIO[ValueDeserializer[IO, KplerProduct]] =
-    //   Serdes.valueDeserializer(avroSettings)
 
     given ResourceIO[ValueSerializer[IO, KplerProductWithAliases]] =
       Serdes.valueSerializer(avroSettings)
@@ -62,13 +59,13 @@ object KafkaMain extends IOApp {
           Stream
             .foldable(chunk)
             .evalTap(logIfError(logger.error))
-            .collect(rightValueOnly)
             .map(_.value)
+            .collect { case Right(product) => product }
             .evalMap(productToProductWithAliases(productToAliases))
             .map(withAlias => ProducerRecord("kata-fs2.output", withAlias.id, withAlias))
             .compile
             .to(Chunk)
-            .flatTap(producer.produce)
+            .flatMap(records => producer.produce(records).flatten)
             .as(KafkaConsumeChunk.CommitNow)
         }
       }
@@ -81,7 +78,7 @@ object KafkaFs2Consumer {
 
   private type ValueDeserializeError = Throwable
 
-  given consumerRecordShow[K, V]: Show[ConsumerRecord[K, V]] = Show[String].contramap { record =>
+  given consumerRecordShow: [K, V] => Show[ConsumerRecord[K, V]] = Show[String].contramap { record =>
     Seq(
       Some("topic"                                       -> record.topic),
       Some("partition"                                   -> record.partition.toString),
@@ -97,7 +94,7 @@ object KafkaFs2Consumer {
   ): fs2.Stream[IO, KafkaConsumer[IO, K, Either[ValueDeserializeError, V]]] =
     KafkaConsumer
       .stream(
-        ConsumerSettings[IO, K, Either[ValueDeserializeError, V]](
+        ConsumerSettings[IO, K, Either[ValueDeserializeError, V]](using
           keyDeserializer,
           valueDeserializer.map(_.attempt)
         )
@@ -123,22 +120,6 @@ object KafkaFs2Consumer {
         logFunction(error)(s"Some error occurred while reading the record at: ${record.show}")
       case Right(_) => IO.unit
     }
-
-  def rightValueOnly[K, V]: PartialFunction[
-    ConsumerRecord[K, Either[ValueDeserializeError, V]],
-    ConsumerRecord[K, V]
-  ] = { record =>
-    record.value match {
-      case Right(value) =>
-        ConsumerRecord(
-          record.topic,
-          record.partition,
-          record.offset,
-          record.key,
-          value
-        )
-    }
-  }
 
 }
 
